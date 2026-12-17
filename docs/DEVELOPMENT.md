@@ -100,19 +100,9 @@ test/stash-arguments.test.mjs  按官方文档核对 Stash 覆写参数的声明
 
 ## 自己托管脚本
 
-模块里脚本的位置由构建时的环境变量 `SCRIPT_BASE` 决定。
+运行 `npm run build` 默认使用 `build.mjs` 已固定的资源版本。设置 `SCRIPT_BASE` 可覆盖前缀，显式设为空字符串可生成 Surge 本地路径。前缀以 `/dist` 结尾时，图标取自同一版本的 `icons` 目录。
 
-- 设了网址前缀：script-path 是完整网址，装的时候各工具自动下载脚本。放到自己的 GitHub 仓库时这样构建，再用配置文件的 raw 链接安装：
-
-  ```bash
-  SCRIPT_BASE=https://raw.githubusercontent.com/你的用户名/仓库名/main/dist npm run build
-  ```
-
-- 没设：script-path 是相对路径。把 `Siri.LLM.sgmodule` 和 `dist` 里的五个 `.js` 文件放进 Surge 的配置目录（同一层）。只有 Surge 能这样用，其余工具的脚本必须是网址。
-
-配置里的图标固定用 `src/module.mjs` 里的 `ICON`，也就是仓库的 `icons/siri-llm.png`（Surge、Loon、Stash、Shadowrocket 有图标字段，Quantumult X 没有）。前缀不以 `/dist` 结尾、或没设，就不写图标。
-
-仓库里提交的五个配置文件是用 `SCRIPT_BASE=https://raw.githubusercontent.com/SirilLM/siri-llm/main/dist` 构建的。改了代码重新构建、提交前要带上同样的 `SCRIPT_BASE`，否则配置会退回相对路径，从 raw 链接就装不了了。
+升级时先提交审核过的脚本产物，再将完整提交 SHA 写入 `build.mjs` 和 `test/platforms.test.mjs`。重新构建并通过测试后提交模块，用模块的提交 SHA 更新两份 README 的安装链接。
 
 ## 没做的想法
 

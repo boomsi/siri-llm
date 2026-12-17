@@ -100,19 +100,9 @@ test/stash-arguments.test.mjs  Check Stash override argument declarations and su
 
 ## Self-Hosting Scripts
 
-Script locations in the module are determined by the build-time environment variable `SCRIPT_BASE`.
+Run `npm run build` to use the asset commit pinned in `build.mjs`. An explicit `SCRIPT_BASE` overrides it. Use an empty value for local Surge files. A base ending in `/dist` also selects the sibling `icons` directory.
 
-- If a URL prefix is set: script-path is a full URL, and each tool downloads scripts during installation. To host in your own GitHub repo, build this way, then install with the raw URL of the config file:
-
-  ```bash
-  SCRIPT_BASE=https://raw.githubusercontent.com/<your-name>/<repo>/main/dist npm run build
-  ```
-
-- If not set: script-path is relative. Put `Siri.LLM.sgmodule` and the five `.js` files from `dist` in Surge's config directory at the same level. Only Surge supports this; other tools require URL scripts.
-
-The icon in configs is fixed to `ICON` in `src/module.mjs`, i.e. the repo's `icons/siri-llm.png` (Surge, Loon, Stash, and Shadowrocket have an icon field; Quantumult X does not). If the prefix does not end with `/dist`, or is not set, no icon is written.
-
-The five config files committed in the repo were built with `SCRIPT_BASE=https://raw.githubusercontent.com/SirilLM/siri-llm/main/dist`. After changing code and rebuilding, include the same `SCRIPT_BASE` before committing, otherwise configs fall back to relative paths and cannot be installed from raw links.
+To update, commit reviewed bundles first. Pin their full SHA in `build.mjs` and `test/platforms.test.mjs`, rebuild, test and commit the modules. Update both READMEs with the module commit SHA.
 
 ## Unimplemented Ideas
 
