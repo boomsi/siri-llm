@@ -12,7 +12,7 @@ import { renderLoon, renderModule, renderQuanX, renderShadowrocket, renderStash 
  *   - 没设置时使用已核验的固定版本。显式设为空字符串时，脚本路径是文件名，把 Surge 模块和 dist 里的 .js 放进 Surge 配置目录即可（其余工具建议用网址）。
  */
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
-const scriptBase = process.env.SCRIPT_BASE ?? "https://raw.githubusercontent.com/boomsi/siri-llm/23b18610cf9debde62db45addc9675fd23b4b366/dist";
+const scriptBase = process.env.SCRIPT_BASE ?? "https://raw.githubusercontent.com/boomsi/siri-llm/d023517812b176a733848f443a620e8e11acd0a3/dist";
 
 mkdirSync("dist", { recursive: true });
 await build({ ...bundleOptions, logLevel: "info" });

@@ -321,7 +321,7 @@ test("说明：Loon 提到插件参数和设置面板的入口，Stash 提到覆
 });
 
 test("发布的模块只从自有仓库的固定提交加载脚本和图标", () => {
-	const base = "https://raw.githubusercontent.com/boomsi/siri-llm/23b18610cf9debde62db45addc9675fd23b4b366";
+	const base = "https://raw.githubusercontent.com/boomsi/siri-llm/d023517812b176a733848f443a620e8e11acd0a3";
 	for (const suffix of ["sgmodule", "shadowrocket.sgmodule", "lpx", "quanx.conf", "stoverride"]) {
 		const config = readFileSync(`Siri.LLM.${suffix}`, "utf8");
 		assert.doesNotMatch(config, /SirilLM\/siri-llm/i);
