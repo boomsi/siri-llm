@@ -11,7 +11,7 @@ import { renderLoon, renderModule, renderQuanX, renderShadowrocket, renderStash 
  * 并且彼此对得上：拦截地址、主机名、超时、参数、脚本文件名。
  */
 const BASE = "https://raw.example.com/me/repo/main/dist";
-const ICON = "https://raw.githubusercontent.com/SirilLM/siri-llm/main/icons/siri-llm.png";
+const ICON = "https://raw.example.com/me/repo/main/icons/siri-llm.png";
 const options = { version: "1.2.3", date: "2026-11-05 03:12:00", scriptBase: BASE };
 const files = { Surge: renderModule(options), Loon: renderLoon(options), "Quantumult X": renderQuanX(options), Stash: renderStash(options), Shadowrocket: renderShadowrocket(options) };
 const HOSTS = [SIRI_HOST, OAUTH_HOST, IMAGE_HOST];
@@ -318,4 +318,16 @@ test("说明：Loon 提到插件参数和设置面板的入口，Stash 提到覆
 	assert.ok(desc(files.Stash).includes("覆写参数") && desc(files.Stash).includes("磁贴") && desc(files.Stash).includes("iOS 设置 > 千问 > 反馈与申诉"));
 	assert.ok(desc(files.Shadowrocket).includes("设置面板") && desc(files.Shadowrocket).includes("iOS 设置 > 千问 > 反馈与申诉"));
 	for (const app of ["Loon", "Stash", "Shadowrocket"]) assert.ok(!files[app].includes("Surge"), `${app} 的文件里不该出现 Surge`);
+});
+
+test("发布的模块只从自有仓库的固定提交加载脚本和图标", () => {
+	const base = "https://raw.githubusercontent.com/boomsi/siri-llm/23b18610cf9debde62db45addc9675fd23b4b366";
+	for (const suffix of ["sgmodule", "shadowrocket.sgmodule", "lpx", "quanx.conf", "stoverride"]) {
+		const config = readFileSync(`Siri.LLM.${suffix}`, "utf8");
+		assert.doesNotMatch(config, /SirilLM\/siri-llm/i);
+		for (const name of HOOKS) assert.ok(config.includes(`${base}/dist/SiriLLM.${name}.js`), suffix);
+		for (const url of config.match(/https:\/\/raw\.githubusercontent\.com\/[^\s,'"]+/g) ?? []) {
+			assert.ok(url.startsWith(base + "/"), url);
+		}
+	}
 });
