@@ -110,6 +110,7 @@ export function client(boot) {
 			const response = await fetch("api/" + action, {
 				method: "POST",
 				credentials: "omit",
+				redirect: "error",
 				cache: "no-store",
 				headers: { "Content-Type": "application/json", "X-Siri-Token": boot.token },
 				body: JSON.stringify(body || {}),

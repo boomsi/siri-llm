@@ -8,8 +8,9 @@ import { route, run } from "../src/web.mjs";
 import { TOKEN_TTL } from "../src/web-auth.mjs";
 import { argString, startFakeProvider } from "./helpers.mjs";
 
-const ORIGIN = `https://${OAUTH_HOST}`;
-const TOKEN_KEY = "SiriLLMPanelToken";
+const ENTRY = `https://${OAUTH_HOST}`;
+const ORIGIN = "https://siri-llm.invalid";
+const TOKEN_KEY = "SiriLLMIsolatedPanelToken";
 let entryLocation = "";
 
 /**
@@ -20,7 +21,7 @@ let entryLocation = "";
  */
 async function call(path, { method = "GET", headers = {}, body, argument = "" } = {}) {
 	surge.done.length = 0;
-	globalThis.$request = { url: `${ORIGIN}${path}`, method, headers, body };
+	globalThis.$request = { url: `${path.startsWith(ENTRY_PATH) ? ENTRY : ORIGIN}${path}`, method, headers, body };
 	globalThis.$argument = argument;
 	await run();
 	assert.equal(surge.done.length, 1, "每次只调用一次 $done");
@@ -38,8 +39,8 @@ const post = (token, action, body = {}, { headers = {}, argument } = {}) =>
 
 test("route：入口、面板页（带令牌）、接口（带操作名）、其余都是 missing", () => {
 	const cases = [
-		[`${ORIGIN}${ENTRY_PATH}`, { kind: "entry" }],
-		[`${ORIGIN}${ENTRY_PATH}?lang=zh&x=1`, { kind: "entry" }],
+		[`${ENTRY}${ENTRY_PATH}`, { kind: "entry" }],
+		[`${ENTRY}${ENTRY_PATH}?lang=zh&x=1`, { kind: "entry" }],
 		[`${ORIGIN}${PANEL_PATH}`, { kind: "page", token: "" }],
 		[`${ORIGIN}${PANEL_PATH}?t=0a1b2c`, { kind: "page", token: "0a1b2c" }],
 		[`${ORIGIN}${PANEL_PATH}?x=1&t=ff00&y=2`, { kind: "page", token: "ff00" }],
@@ -51,9 +52,9 @@ test("route：入口、面板页（带令牌）、接口（带操作名）、其
 		[`${ORIGIN}${PANEL_PATH}api/clear-stats`, { kind: "api", action: "clear-stats" }],
 		[`${ORIGIN}${PANEL_PATH}api/`, { kind: "api", action: "" }],
 		[`${ORIGIN}${PANEL_PATH}api/a/b`, { kind: "api", action: "a/b" }],
-		[`${ORIGIN}${ENTRY_PATH}/`, { kind: "missing" }],
-		[`${ORIGIN}${ENTRY_PATH}x`, { kind: "missing" }],
-		[`${ORIGIN}/gateway/oauth2/me`, { kind: "missing" }],
+		[`${ENTRY}${ENTRY_PATH}/`, { kind: "missing" }],
+		[`${ENTRY}${ENTRY_PATH}x`, { kind: "missing" }],
+		[`${ENTRY}/gateway/oauth2/me`, { kind: "missing" }],
 		[`${ORIGIN}/siri-llm`, { kind: "missing" }],
 		[`${ORIGIN}${PANEL_PATH}other`, { kind: "missing" }],
 		[`${ORIGIN}${PANEL_PATH}apix/state`, { kind: "missing" }],
@@ -67,12 +68,12 @@ test("route：入口、面板页（带令牌）、接口（带操作名）、其
 
 test("模块的拦截规则放行的地址，路由都认得：路由认得的地址一定会被模块转发给脚本", () => {
 	const pattern = new RegExp(PATTERNS.web);
-	for (const url of [`${ORIGIN}${ENTRY_PATH}`, `${ORIGIN}${ENTRY_PATH}?a=1`, `${ORIGIN}${PANEL_PATH}`, `${ORIGIN}${PANEL_PATH}?t=ab`, `${ORIGIN}${PANEL_PATH}api/state`, `${ORIGIN}${PANEL_PATH}api/a/b`]) {
+	for (const url of [`${ENTRY}${ENTRY_PATH}`, `${ENTRY}${ENTRY_PATH}?a=1`, `${ORIGIN}${PANEL_PATH}`, `${ORIGIN}${PANEL_PATH}?t=ab`, `${ORIGIN}${PANEL_PATH}api/state`, `${ORIGIN}${PANEL_PATH}api/a/b`]) {
 		assert.ok(pattern.test(url), `规则没放行 ${url}`);
 		assert.notEqual(route(url).kind, "missing", url);
 	}
 	// 不该拦的地址：千问自己的接口
-	for (const url of [`${ORIGIN}/gateway/oauth2/me`, `${ORIGIN}/gateway/oauth/token`, `${ORIGIN}${ENTRY_PATH}/x`, `${ORIGIN}/siri-llm`, "https://prod-yabuli.qianwen.com/siri-llm/", `http://${OAUTH_HOST}${ENTRY_PATH}`]) {
+	for (const url of [`${ENTRY}/gateway/oauth2/me`, `${ENTRY}/gateway/oauth/token`, `${ENTRY}${ENTRY_PATH}/x`, `${ORIGIN}/siri-llm`, "https://prod-yabuli.qianwen.com/siri-llm/", `http://${OAUTH_HOST}${ENTRY_PATH}`]) {
 		assert.ok(!pattern.test(url), `规则不该放行 ${url}`);
 	}
 });
@@ -256,7 +257,7 @@ test("出错时也一定有响应：入口里存储失败 → 500 提示页；�
 		};
 	};
 	try {
-		breakWrite("SiriLLMPanelToken");
+		breakWrite("SiriLLMIsolatedPanelToken");
 		const entry = await call(ENTRY_PATH);
 		assert.equal(entry.status, 500);
 		assert.match(entry.body, /面板出错了：写不进去/);
@@ -286,4 +287,12 @@ test("没有 $request 时（手动在脚本编辑器里试跑）也不会抛出"
 	await run();
 	assert.equal(surge.done.length, 1);
 	assert.equal(surge.done[0].response.status, 404);
+});
+
+test("旧千问地址和伪造的主机不能提供面板接口", () => {
+	for (const host of [ENTRY, ORIGIN + ".example.com", ORIGIN + "@example.com"]) {
+		const url = host + PANEL_PATH + "api/save";
+		assert.equal(route(url).kind, "missing");
+		assert.equal(new RegExp(PATTERNS.web).test(url), false);
+	}
 });

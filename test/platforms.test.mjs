@@ -14,7 +14,7 @@ const BASE = "https://raw.example.com/me/repo/main/dist";
 const ICON = "https://raw.example.com/me/repo/main/icons/siri-llm.png";
 const options = { version: "1.2.3", date: "2026-11-05 03:12:00", scriptBase: BASE };
 const files = { Surge: renderModule(options), Loon: renderLoon(options), "Quantumult X": renderQuanX(options), Stash: renderStash(options), Shadowrocket: renderShadowrocket(options) };
-const HOSTS = [SIRI_HOST, OAUTH_HOST, IMAGE_HOST];
+const HOSTS = [SIRI_HOST, OAUTH_HOST, IMAGE_HOST, "siri-llm.invalid"];
 const HOOKS = ["request", "account", "image", "web"];
 const names = ARGUMENTS.map(({ name }) => name);
 const lines = text => text.split("\n");

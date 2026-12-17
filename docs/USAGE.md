@@ -15,12 +15,12 @@ Surge、Loon、Quantumult X、Stash、Shadowrocket 通用：把 Siri 的通用�
 | `prod-yabuli.qianwen.com/v1/sessions/responses`，以及追问用的 `prod-yabuli.qianwen.com/v1/sessions/<会话号>/responses`（Siri 对话、写作工具、视觉智能） | 改调你配置的模型，再按千问的格式把完整结果交给 Siri；模型决定画图时，再去调画图接口 |
 | `oauth2-open.qianwen.com/gateway/oauth2/me`（账号信息） | 把原来显示的手机号换成当前的模型名和余额 |
 | `yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com/…/siri-llm/…`（图片） | Siri 来取我们生成的图片时，直接返回存在 Surge 本地的那张，不访问外网 |
-| `oauth2-open.qianwen.com/gateway/oauth/banned`（设置里的「反馈与申诉」）和 `oauth2-open.qianwen.com/siri-llm/…`（设置面板） | 直接跳到设置面板，并在本地提供设置面板的页面和接口 |
+| `oauth2-open.qianwen.com/gateway/oauth/banned`（设置里的「反馈与申诉」）和 `siri-llm.invalid/siri-llm/…`（设置面板） | 直接跳到设置面板，并在本地提供设置面板的页面和接口 |
 
 - 对话请求不会再发给千问。
 - 第一个地址上其实有三种请求：Siri 的对话、写作工具里的「撰写」、相机的视觉智能。模块靠请求的 User-Agent 分开处理，每一种都能单独开关，见[接管开关](#接管开关)、[创作](#创作写作工具)、[视觉智能](#视觉智能)。
 - 在 Siri 里接着问下一句，请求发往带会话号的地址，也由模块处理，见[追问](#追问)。
-- 看不懂的请求（格式不对、没有消息）会原样放行，同时弹一条 Surge 通知，告诉你这条请求交给了千问，见[通知](#通知)。
+- 请求格式无法识别时在本机返回 400，脚本异常时返回 500。两者都不会主动转发给千问。
 - 配置没填好、模型报错时，原因会分行显示在 Siri 的回答里。
 - 模型回答开头的思考过程（`<think>…</think>`，有的推理模型或中转会把思考写在正文里）会自动去掉，不会被 Siri 念出来。只认开头：正文里讲到这个标签的句子不动。
 
@@ -51,7 +51,7 @@ Surge、Loon、Quantumult X、Stash、Shadowrocket 通用：把 Siri 的通用�
 - 设置面板里的「恢复为模块参数」，Loon 叫「恢复为插件参数」，Stash 叫「恢复为覆写参数」，Quantumult X 和 Shadowrocket 叫「恢复为默认值」。
 - Shadowrocket 请装专用的 `Siri.LLM.shadowrocket.sgmodule`，不要装 Surge 的那份。需要 2.2.78 及以上，脚本在它的 WebView 引擎里运行。`Policy` 在小火箭上没验证过，建议留空。
 - Shadowrocket 更新模块后如果不再接管，重新创建一次 HTTPS 解密证书即可恢复。
-- Quantumult X 的脚本没法把请求原样放行：接管开关关了、请求看不懂时，脚本自己把原请求重发给千问，再把千问的回答交回去。
+- Quantumult X 的脚本没法把请求原样放行：接管开关关了时，脚本自己把原请求重发给千问，再把千问的回答交回去。
 
 ## 模块参数
 
@@ -298,9 +298,8 @@ iOS 的写作工具里的「撰写」也用千问。它和 Siri 发到同一个�
 
 ## 通知
 
-模块只在一种情况下弹 Surge 通知：一条 Siri 请求没有用上你的模型，原样交给了千问。通知说「请求格式看不懂，已交给千问」，或「脚本出错，请求已交给千问」。
+请求格式无法识别或脚本捕获异常时，模块会通知你已阻止转发。此保护仅在脚本运行时生效。手动关闭的功能仍交给千问。
 
-- 这说明这次的对话内容真的发给了千问：要么请求的格式看不懂（比如追问的格式和预期不同），要么脚本自己出了意外。
 - 通知里不写请求的内容（通知可能显示在锁屏上），出错原因也只写一句话；详细情况在 Surge 日志里。
 - 想看看是什么样的请求，把 `LogLevel` 调到 `DEBUG` 再问一次，日志里有请求的结构（长文本被折叠）。
 - 模型报错、密钥没填这类问题不弹通知，它们直接显示在 Siri 的回答里。

@@ -103,11 +103,11 @@ test("四条拦截规则各自只命中该命中的地址，且都不含逗号�
 	const web = new RegExp(PATTERNS.web);
 	assert.ok(web.test(`https://${OAUTH_HOST}${ENTRY_PATH}`), "「反馈与申诉」页面");
 	assert.ok(web.test(`https://${OAUTH_HOST}${ENTRY_PATH}?lang=zh`));
-	assert.ok(web.test(`https://${OAUTH_HOST}${PANEL_PATH}?t=abc`), "面板页");
-	assert.ok(web.test(`https://${OAUTH_HOST}${PANEL_PATH}api/state`), "面板接口");
+	assert.ok(web.test(`https://siri-llm.invalid${PANEL_PATH}?t=abc`), "面板页");
+	assert.ok(web.test(`https://siri-llm.invalid${PANEL_PATH}api/state`), "面板接口");
 	assert.ok(!web.test(`https://${OAUTH_HOST}${ENTRY_PATH}/x`));
 	assert.ok(!web.test(`https://${OAUTH_HOST}/gateway/oauth2/me`), "账号接口归账号脚本管");
-	assert.ok(!web.test(`https://${SIRI_HOST}${PANEL_PATH}`), "只拦账号接口所在的那个主机");
+	assert.ok(!web.test(`https://${SIRI_HOST}${PANEL_PATH}`), "面板必须隔离");
 
 	for (const pattern of Object.values(PATTERNS)) assert.ok(!pattern.includes(","));
 	for (const [name, pattern] of [["request", PATTERNS.request], ["account", PATTERNS.account], ["image", PATTERNS.image], ["web", PATTERNS.web]]) {
@@ -120,7 +120,7 @@ test("五个脚本、面板、MITM 三段配置互相对得上", () => {
 	assert.ok(find("SiriLLM = script-name=SiriLLM.panel,"), "面板引用的脚本名必须存在");
 	assert.ok(find("SiriLLM.panel = type=generic,"));
 	for (const name of ["request", "account", "image", "web"]) assert.ok(find(`SiriLLM.${name} = type=http-request,`), name);
-	assert.equal(find("hostname = "), `hostname = %APPEND% ${SIRI_HOST}, ${OAUTH_HOST}, ${IMAGE_HOST}`);
+	assert.equal(find("hostname = "), `hostname = %APPEND% ${SIRI_HOST}, ${OAUTH_HOST}, ${IMAGE_HOST}, siri-llm.invalid`);
 });
 
 test("请求脚本的超时比「最多等」的上限大，保证先由脚本自己报错而不是被 Surge 掐断；图片脚本用二进制模式", () => {

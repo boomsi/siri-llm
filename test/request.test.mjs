@@ -19,7 +19,7 @@ const openaiReply = content => ({ choices: [{ message: { role: "assistant", cont
 const toolCall = args => ({ choices: [{ finish_reason: "tool_calls", message: { role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "generate_image", arguments: JSON.stringify(args) } }] } }] });
 
 /** 触发一次请求脚本，返回 $done 的参数与解析好的 Siri 响应；不传 body 时用默认的一句问话，传 undefined 表示「没有请求体」；不传 url 时是第一次提问的地址 */
-async function trigger({ args, headers, url, ...rest }) {
+async function trigger({ args, headers, url, status = 200, ...rest }) {
 	const body = "body" in rest ? rest.body : ask();
 	surge.done.length = 0;
 	setInput({ body, argument: argString(args), headers, url });
@@ -28,7 +28,8 @@ async function trigger({ args, headers, url, ...rest }) {
 	assert.deepEqual(surge.blocked, [], "测试不能访问外网");
 	const out = surge.done[0];
 	if (!out.response) return { out };
-	assert.equal(out.response.status, 200);
+	assert.equal(out.response.status, status);
+	if (status !== 200) return { out };
 	assert.match(out.response.headers["Content-Type"], /text\/event-stream/);
 	const frames = parseFrames(out.response.body);
 	return { out, frames, ...joinDeltas(frames) };
@@ -191,24 +192,24 @@ test("模型返回空内容：显示提示并记为失败", async t => {
 	assert.equal(state().last.ok, false);
 });
 
-test("看不懂的请求（不是 JSON / 没有消息 / 没有请求体）原样放行，不调用模型，并弹一条通知", async () => {
+test("看不懂的请求（不是 JSON / 没有消息 / 没有请求体）本地拦截，不调用模型，并弹一条通知", async () => {
 	surge.reset();
 	const bodies = ["不是 JSON", JSON.stringify({ input: [] }), JSON.stringify({ hello: 1 }), undefined];
 	for (const [index, body] of bodies.entries()) {
-		const { out } = await trigger({ body, args: { Provider: "grok", GrokKey: "k" } });
-		assert.deepEqual(out, {});
-		assert.equal(surge.notifications.length, index + 1, "每放行一条请求，弹一条通知");
+		const { out } = await trigger({ status: 400, body, args: { Provider: "grok", GrokKey: "k" } });
+		assert.equal(out.response.status, 400);
+		assert.equal(surge.notifications.length, index + 1, "每拦截一条请求，弹一条通知");
 	}
 	assert.equal(surge.calls.length, 0);
 	for (const note of surge.notifications) {
-		assert.deepEqual([note.title, note.subtitle], ["Siri 大模型", "请求格式看不懂，已交给千问"]);
+		assert.deepEqual([note.title, note.subtitle], ["Siri 大模型", "请求格式无法识别，已阻止转发"]);
 		assert.equal(note.body, "这条请求不是预期的 Siri 对话，没有用你的模型。\n把日志等级调到 DEBUG 再问一次，日志里会有请求的结构。");
 		assert.equal(note.options, undefined, "没有点击动作");
 	}
 	assert.ok(!JSON.stringify(surge.notifications).includes("不是 JSON"), "通知里不写请求的内容");
 });
 
-test("通知只用在「请求交给了千问」的时候：正常回答、模型报错、没配好都显示在 Siri 里，不弹通知", async t => {
+test("通知只用在「请求被阻止」的时候：正常回答、模型报错、没配好都显示在 Siri 里，不弹通知", async t => {
 	const up = await startUpstream((req, res) => (req.body.messages.at(-1).content === "出错" ? reply(res, { error: { message: "密钥无效" } }, 401) : reply(res, openaiReply("好的"))));
 	t.after(() => up.close());
 	surge.reset();
@@ -232,17 +233,17 @@ function breakStoreWrite(key, error) {
 	};
 }
 
-test("脚本自己出了意外：请求原样放行，弹通知说明原因（截短），详细情况在日志里", async t => {
+test("脚本自己出了意外：请求本地拦截，弹通知说明原因（截短），详细情况在日志里", async t => {
 	const up = await startUpstream((_, res) => reply(res, openaiReply("好的")));
 	t.after(() => up.close());
 	surge.reset();
 	const restore = breakStoreWrite("SiriLLM", new Error(`存储写不进去${"。".repeat(200)}`));
 	try {
-		const { out } = await trigger({ args: relayArgs(up) });
-		assert.deepEqual(out, {}, "放行");
+		const { out } = await trigger({ status: 500, args: relayArgs(up) });
+		assert.equal(out.response.status, 500);
 		assert.equal(surge.notifications.length, 1);
 		const note = surge.notifications[0];
-		assert.deepEqual([note.title, note.subtitle], ["Siri 大模型", "脚本出错，请求已交给千问"]);
+		assert.deepEqual([note.title, note.subtitle], ["Siri 大模型", "脚本出错，已阻止转发"]);
 		assert.equal(note.body, `原因：存储写不进去${"。".repeat(80 - "存储写不进去".length)}\n详细情况看 Surge 的日志。`);
 	} finally {
 		restore();
@@ -255,8 +256,8 @@ test("意外是 JSON 解析错误时，通知里不写原文（V8 的说明里�
 	surge.reset();
 	const restore = breakStoreWrite("SiriLLM", new SyntaxError(`Unexpected token '你', "你好，我的银行卡号" is not valid JSON`));
 	try {
-		const { out } = await trigger({ args: relayArgs(up) });
-		assert.deepEqual(out, {});
+		const { out } = await trigger({ status: 500, args: relayArgs(up) });
+		assert.equal(out.response.status, 500);
 		assert.equal(surge.notifications[0].body, "原因：数据格式有误\n详细情况看 Surge 的日志。");
 		assert.ok(!JSON.stringify(surge.notifications).includes("银行卡"));
 	} finally {
@@ -284,18 +285,18 @@ test("已经交出响应之后才出的错：请求并没有放行，不弹通�
 	assert.deepEqual(surge.notifications, []);
 });
 
-test("通知发不出去（没有 $notification 或者它抛错）不影响放行", async () => {
+test("通知发不出去（没有 $notification 或者它抛错）不影响拦截", async () => {
 	surge.reset();
 	const original = globalThis.$notification;
 	try {
 		globalThis.$notification = undefined;
-		assert.deepEqual((await trigger({ body: "不是 JSON", args: { Provider: "grok", GrokKey: "k" } })).out, {});
+		assert.equal((await trigger({ status: 400, body: "不是 JSON", args: { Provider: "grok", GrokKey: "k" } })).out.response.status, 400);
 		globalThis.$notification = {
 			post() {
 				throw new Error("通知坏了");
 			},
 		};
-		assert.deepEqual((await trigger({ body: "不是 JSON", args: { Provider: "grok", GrokKey: "k" } })).out, {});
+		assert.equal((await trigger({ status: 400, body: "不是 JSON", args: { Provider: "grok", GrokKey: "k" } })).out.response.status, 400);
 	} finally {
 		globalThis.$notification = original;
 	}

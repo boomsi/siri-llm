@@ -15,12 +15,12 @@ The module intercepts four kinds of requests, all handled locally on the phone:
 | `prod-yabuli.qianwen.com/v1/sessions/responses`, plus `prod-yabuli.qianwen.com/v1/sessions/<session>/responses` for follow-ups (Siri conversation, Writing Tools, Visual Intelligence) | Calls your configured model, then returns the complete result to Siri in Qwen's format; if the model decides to generate an image, calls the image API |
 | `oauth2-open.qianwen.com/gateway/oauth2/me` (account info) | Replaces the normally displayed phone number with the current model name and balance |
 | `yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com/…/siri-llm/…` (images) | When Siri fetches an image we generated, returns the copy stored locally in Surge without accessing the internet |
-| `oauth2-open.qianwen.com/gateway/oauth/banned` ("Feedback & Complaints" in Settings) and `oauth2-open.qianwen.com/siri-llm/…` (settings panel) | Jumps directly to the settings panel and serves the panel page and APIs locally |
+| `oauth2-open.qianwen.com/gateway/oauth/banned` ("Feedback & Complaints" in Settings) and `siri-llm.invalid/siri-llm/…` (settings panel) | Jumps directly to the settings panel and serves the panel page and APIs locally |
 
 - Conversation requests are no longer sent to Qwen.
 - The first address carries three request types: Siri conversation, "Compose" in Writing Tools, and camera Visual Intelligence. The module distinguishes them by User-Agent, and each can be toggled independently; see [Takeover Switches](#takeover-switches), [Compose](#compose-writing-tools), and [Visual Intelligence](#visual-intelligence).
 - Follow-up questions in Siri go to the address with the session number; the module handles that as well, see [Follow-up Questions](#follow-up-questions).
-- Unrecognized requests (wrong format, no messages) are passed through unchanged, with a Surge notification saying the request was handed to Qwen; see [Notifications](#notifications).
+- Unrecognized requests stop locally with HTTP 400. Script exceptions return HTTP 500.
 - If configuration is incomplete or the model returns an error, the reason is shown line by line in Siri's answer.
 - Leading thinking content (`<think>…</think>`; some reasoning models or relays put thinking in the body) is removed automatically and will not be read aloud by Siri. Only at the beginning: sentences mentioning the tag in the middle are untouched.
 
@@ -51,7 +51,7 @@ These tools each have a config file; links are in the [README](../README.en.md#i
 - In the settings panel, "Restore module arguments" is called "Restore plugin arguments" in Loon, "Restore override arguments" in Stash, and "Restore defaults" in Quantumult X and Shadowrocket.
 - For Shadowrocket, install the dedicated `Siri.LLM.shadowrocket.sgmodule`, not the Surge one. It requires 2.2.78 or later, and scripts run in its WebView engine. `Policy` has not been verified on Shadowrocket; leaving it empty is recommended.
 - If Shadowrocket stops intercepting after a module update, create the HTTPS decryption certificate again to recover.
-- Quantumult X scripts cannot pass requests through unchanged: when a takeover switch is off or a request is unrecognized, the script re-sends the original request to Qwen itself and returns Qwen's answer.
+- Quantumult X scripts cannot pass requests through unchanged: when a takeover switch is off, the script re-sends the original request to Qwen itself and returns Qwen's answer.
 
 ## Module Arguments
 
@@ -298,9 +298,8 @@ The "Appearance" control at the top changes only the panel's look, not requests.
 
 ## Notifications
 
-The module posts a Surge notification only when a Siri request did not use your model and was passed through to Qwen. The notification says "Request format not recognized; passed to Qwen" or "Script error; request passed to Qwen".
+The script notifies you when it blocks an unrecognized request or catches an exception. This requires the script to be running. Disabled features still pass through to Qwen.
 
-- This means the conversation content really was sent to Qwen: either the request format was not recognized (e.g. an unexpected follow-up format), or the script had an unexpected error.
 - The notification does not include request content (it may appear on the lock screen); the error reason is one line; details are in Surge logs.
 - To see the request shape, set `LogLevel` to `DEBUG` and ask again; the log contains the request structure (long text is folded).
 - Model errors, missing keys, etc. do not trigger notifications; they appear directly in Siri's answer.

@@ -1,10 +1,10 @@
 import { ARGUMENTS, ON_OFF } from "./arguments.mjs";
-import { ENTRY_PATH, IMAGE_HOST, OAUTH_HOST, PATTERNS, SIRI_HOST } from "./constants.mjs";
+import { ENTRY_PATH, IMAGE_HOST, OAUTH_HOST, PANEL_HOST, PATTERNS, SIRI_HOST } from "./constants.mjs";
 
 const NAME = "Siri 大模型";
 const AUTHOR = "baby";
 const HOMEPAGE = "https://github.com/boomsi/siri-llm";
-const HOSTS = [SIRI_HOST, OAUTH_HOST, IMAGE_HOST];
+const HOSTS = [SIRI_HOST, OAUTH_HOST, IMAGE_HOST, PANEL_HOST];
 /** iOS 设置里「千问 > 反馈与申诉」打开的地址，会直接跳到设置面板（Stash 磁贴点一下就到） */
 const ENTRY_URL = `https://${OAUTH_HOST}${ENTRY_PATH}`;
 const PANEL_TIMEOUT = 30;

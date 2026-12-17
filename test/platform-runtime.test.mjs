@@ -81,16 +81,16 @@ test("Quantumult X：放行 = 自己把原请求发给原服务器，响应原�
 	for (const name of ["Host", "Content-Length", "Accept-Encoding", ":authority"]) assert.ok(!(name in sent.headers), `转发的请求不带 ${name}`);
 });
 
-test("Quantumult X：放行时连不上原服务器，给 502，不会没有响应；看不懂的请求放行时弹通知走 $notify", async () => {
+test("Quantumult X：未知格式本地返回 400，不发起网络请求，弹通知走 $notify", async () => {
 	const qx = createQuantumultX();
 	qx.route = () => "http://127.0.0.1:1/v1/sessions/responses";
 	saveSettings(qx, { Provider: "grok", GrokKey: "k" });
 	const out = await run(qx, "SiriLLM.request.js", { body: JSON.stringify({ hello: 1 }) });
-	assert.equal(out.status, "HTTP/1.1 502 Bad Gateway");
-	assert.equal(out.body, "Bad Gateway");
+	assert.equal(out.status, "HTTP/1.1 400 Bad Request");
+	assert.equal(qx.calls.length, 0);
 	assert.equal(qx.notifications.length, 1);
 	assert.equal(qx.notifications[0].title, "Siri 大模型");
-	assert.equal(qx.notifications[0].subtitle, "请求格式看不懂，已交给千问");
+	assert.equal(qx.notifications[0].subtitle, "请求格式无法识别，已阻止转发");
 });
 
 test("Quantumult X：画图——上游给网址就用 $task.fetch 的 bodyBytes 下载，图片脚本再原样交回字节", async t => {
@@ -121,8 +121,8 @@ test("Quantumult X：画图——上游给网址就用 $task.fetch 的 bodyBytes
 
 test("Quantumult X：设置面板——「反馈与申诉」跳到面板，页面知道自己在 QX 里，接口能读到 POST 的请求体并存进 $prefs", async () => {
 	const qx = createQuantumultX();
-	const origin = `https://${OAUTH_HOST}`;
-	const entry = await run(qx, "SiriLLM.web.js", { url: `${origin}${ENTRY_PATH}`, method: "GET" });
+	const origin = "https://siri-llm.invalid";
+	const entry = await run(qx, "SiriLLM.web.js", { url: `https://${OAUTH_HOST}${ENTRY_PATH}`, method: "GET" });
 	assert.equal(entry.status, "HTTP/1.1 302 Found");
 	const location = new URL(entry.headers.Location);
 	const token = location.searchParams.get("t");
@@ -141,7 +141,7 @@ test("Quantumult X：设置面板——「反馈与申诉」跳到面板，页�
 	assert.equal(JSON.parse(qx.store.get("SiriLLMSettings")).Timeout, "45");
 });
 
-test("Loon：$argument 是对象（值可以是数字），请求走通；本地响应还是 { response }，放行是 {}，通知走 $notification", async t => {
+test("Loon：$argument 是对象（值可以是数字），请求走通；本地响应还是 { response }，格式异常返回 400，通知走 $notification", async t => {
 	const up = await startUpstream((_, res) => reply(res, openaiReply("来自 Loon 的回答")));
 	t.after(() => up.close());
 	const loon = createLoon();
@@ -151,9 +151,9 @@ test("Loon：$argument 是对象（值可以是数字），请求走通；本地
 	assert.equal(joinDeltas(parseFrames(out.response.body)).json.content, "来自 Loon 的回答");
 
 	const passThrough = await run(loon, "SiriLLM.request.js", { body: JSON.stringify({ hello: 1 }), argument });
-	assert.equal(JSON.stringify(passThrough), "{}");
+	assert.equal(passThrough.response.status, 400);
 	assert.equal(loon.notifications.length, 1);
-	assert.equal(loon.notifications[0].subtitle, "请求格式看不懂，已交给千问");
+	assert.equal(loon.notifications[0].subtitle, "请求格式无法识别，已阻止转发");
 });
 
 test("Loon：配置没填好时，提示去 Loon 的插件参数补", async () => {
@@ -164,8 +164,8 @@ test("Loon：配置没填好时，提示去 Loon 的插件参数补", async () =
 
 /** 走一遍设置面板：入口 → 保存一项 → 恢复，返回恢复之后的存储和状态 */
 async function saveThenReset(env) {
-	const origin = `https://${OAUTH_HOST}`;
-	const entry = await run(env, "SiriLLM.web.js", { url: `${origin}${ENTRY_PATH}`, method: "GET" });
+	const origin = "https://siri-llm.invalid";
+	const entry = await run(env, "SiriLLM.web.js", { url: `https://${OAUTH_HOST}${ENTRY_PATH}`, method: "GET" });
 	const token = new URL(entry.response.headers.Location).searchParams.get("t");
 	const post = async (action, body) => JSON.parse((await run(env, "SiriLLM.web.js", { url: `${origin}${PANEL_PATH}api/${action}`, headers: { "x-siri-token": token, "sec-fetch-site": "same-origin" }, body: JSON.stringify(body) })).response.body);
 	assert.equal((await post("save", { set: { Timeout: "45" } })).ok, true);
@@ -242,8 +242,8 @@ test("Stash：首页磁贴和设置面板也读覆写参数，面板里没存过
 	const tile = await run(stash, "SiriLLM.panel.js", { argument });
 	assert.match(tile.content, /对话 {2}中转 · m/);
 
-	const origin = `https://${OAUTH_HOST}`;
-	const entry = await run(stash, "SiriLLM.web.js", { url: `${origin}${ENTRY_PATH}`, method: "GET", argument });
+	const origin = "https://siri-llm.invalid";
+	const entry = await run(stash, "SiriLLM.web.js", { url: `https://${OAUTH_HOST}${ENTRY_PATH}`, method: "GET", argument });
 	const token = new URL(entry.response.headers.Location).searchParams.get("t");
 	const state = JSON.parse((await run(stash, "SiriLLM.web.js", { url: `${origin}${PANEL_PATH}api/state`, headers: { "x-siri-token": token, "sec-fetch-site": "same-origin" }, body: "{}", argument })).response.body);
 	assert.equal(state.values.RelayModel, "m");
@@ -277,15 +277,15 @@ test("Stash：首页磁贴拿到的是 title / content / backgroundColor / icon�
 
 test("设置面板页面带着各工具的名字：Loon、Stash、Shadowrocket 也一样", async () => {
 	for (const [name, env] of [["Loon", createLoon()], ["Stash", createStash()], ["Shadowrocket", createShadowrocket()]]) {
-		const origin = `https://${OAUTH_HOST}`;
-		const entry = await run(env, "SiriLLM.web.js", { url: `${origin}${ENTRY_PATH}`, method: "GET" });
+		const origin = "https://siri-llm.invalid";
+		const entry = await run(env, "SiriLLM.web.js", { url: `https://${OAUTH_HOST}${ENTRY_PATH}`, method: "GET" });
 		const token = new URL(entry.response.headers.Location).searchParams.get("t");
 		const page = await run(env, "SiriLLM.web.js", { url: `${origin}${PANEL_PATH}?t=${token}`, method: "GET" });
 		assert.ok(page.response.body.includes(`"app":"${name}"`), name);
 	}
 });
 
-test("Shadowrocket：请求脚本走通对话、只交 response（同 Surge）、Policy 由 util 写成 X-Surge-Proxy 头、配置缺失提示去设置面板、放行返回 {}", async t => {
+test("Shadowrocket：请求脚本走通对话、只交 response（同 Surge）、Policy 由 util 写成 X-Surge-Proxy 头、配置缺失提示去设置面板、格式异常返回 400", async t => {
 	const up = await startUpstream((_, res) => reply(res, openaiReply("来自 Shadowrocket 的回答")));
 	t.after(() => up.close());
 	const rocket = createShadowrocket();
@@ -302,13 +302,13 @@ test("Shadowrocket：请求脚本走通对话、只交 response（同 Surge）�
 	assert.equal(up.requests[0].headers["x-surge-proxy"], "Proxy");
 
 	const passThrough = await run(rocket, "SiriLLM.request.js", { body: JSON.stringify({ hello: 1 }) });
-	assert.equal(JSON.stringify(passThrough), "{}");
+	assert.equal(passThrough.response.status, 400);
 });
 
 test("Shadowrocket：恢复设置写成空串（没有删除接口），读取回到默认值", async () => {
 	const rocket = createShadowrocket();
-	const origin = `https://${OAUTH_HOST}`;
-	const entry = await run(rocket, "SiriLLM.web.js", { url: `${origin}${ENTRY_PATH}`, method: "GET" });
+	const origin = "https://siri-llm.invalid";
+	const entry = await run(rocket, "SiriLLM.web.js", { url: `https://${OAUTH_HOST}${ENTRY_PATH}`, method: "GET" });
 	const token = new URL(entry.response.headers.Location).searchParams.get("t");
 	const postRaw = (action, body) => run(rocket, "SiriLLM.web.js", { url: `${origin}${PANEL_PATH}api/${action}`, headers: { "x-siri-token": token, "sec-fetch-site": "same-origin" }, body: JSON.stringify(body) });
 

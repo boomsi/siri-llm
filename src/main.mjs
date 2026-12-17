@@ -39,11 +39,11 @@ const ACTION = { chat: "对话", compose: "创作", vision: "视觉" };
 const safeReason = error => (error instanceof SyntaxError ? "数据格式有误" : reasonOf(error).slice(0, 80));
 
 /**
- * 这条请求没有用上你的模型、原样交给了千问：弹一条通知告诉你。
+ * 异常请求在本地终止：弹一条通知告诉你。
  * @param {string} subtitle 一句话说明发生了什么
  * @param {string} body 补充说明
  */
-const notifyPassThrough = (subtitle, body) => notify("Siri 大模型", subtitle, body);
+const notifyBlocked = (subtitle, body) => notify("Siri 大模型", subtitle, body);
 
 /**
  * 读出请求里的消息，并判断是 Siri 对话还是写作工具里的「撰写」（见 detectRequest）。
@@ -206,7 +206,7 @@ function buildBody({ mode, feature, contentKey, outcome, messages, continueUrl, 
 
 /**
  * http-request 脚本入口：拦下 Siri 发往千问的请求，改调你配置的模型，再按千问的格式把结果交给 Siri。
- * 任何环节出错都保证只调用一次 `$done`：看不懂的请求原样放行（同时弹一条通知），其余错误显示在 Siri 的回答里。
+ * 任何环节出错都保证只调用一次 `$done`：格式错误和脚本异常返回本地错误，仅明确关闭的功能允许放行。
  * @returns {Promise<void>} `$done` 被调用后结束
  */
 export async function run() {
@@ -221,9 +221,9 @@ export async function run() {
 		setLogLevel(args.LogLevel);
 		const request = readRequest(globalThis.$request?.body, globalThis.$request?.headers);
 		if (!request) {
-			log.warn("请求体不是预期的 Siri 格式，已原样放行");
-			notifyPassThrough("请求格式看不懂，已交给千问", lines("这条请求不是预期的 Siri 对话，没有用你的模型。", "把日志等级调到 DEBUG 再问一次，日志里会有请求的结构。"));
-			return finish({});
+			log.warn("请求体不是预期的 Siri 格式，已阻止转发");
+			notifyBlocked("请求格式无法识别，已阻止转发", lines("这条请求不是预期的 Siri 对话，没有用你的模型。", "把日志等级调到 DEBUG 再问一次，日志里会有请求的结构。"));
+			return finish({ response: { status: 400, body: "Invalid Siri request" } });
 		}
 
 		const { mode, contentKey, feature } = request;
@@ -252,7 +252,7 @@ export async function run() {
 	} catch (error) {
 		log.error(reasonOf(error));
 		// 已经交出响应之后才出的错，请求并没有放行，不用通知
-		if (!finished) notifyPassThrough("脚本出错，请求已交给千问", lines(`原因：${safeReason(error)}`, `详细情况看 ${APP} 的日志。`));
-		finish({});
+		if (!finished) notifyBlocked("脚本出错，已阻止转发", lines(`原因：${safeReason(error)}`, `详细情况看 ${APP} 的日志。`));
+		finish({ response: { status: 500, body: "Siri handler failed" } });
 	}
 }
